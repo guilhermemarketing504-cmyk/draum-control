@@ -258,9 +258,9 @@ describe("10. Desconto sem margem suficiente", () => {
   it("promoção VIP é recusada para cliente fora do grupo e fora da vigência", async () => {
     const f = await fixture(admin, { stock: 2, cost: 50 });
     await q(`update draum.customers set vip_joined_at = null where id=$1`, [f.customerId]);
-    const vip = await q1<any>(`select id from draum.promotions where kind='vip'`);
+    const vip = await q1<any>(`update draum.promotions set starts_at = now() - interval '1 day', ends_at = now() + interval '1 day', active = true where kind='vip' returning id`);
     await expect(createOrder(op, { customerId: f.customerId, fulfillment: "retirada", promotionId: vip.id, items: [pronta(f.variantM)] })).rejects.toThrow(/exclusiva/);
-    const bf = await q1<any>(`select id from draum.promotions where name='Black Friday DRAUM'`);
+    const bf = await q1<any>(`update draum.promotions set starts_at = now() + interval '1 day', ends_at = now() + interval '2 days' where name='Black Friday DRAUM' returning id`);
     await expect(createOrder(op, { customerId: f.customerId, fulfillment: "retirada", promotionId: bf.id, items: [pronta(f.variantM)] })).rejects.toThrow(/vigente/);
   });
 

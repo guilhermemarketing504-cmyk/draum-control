@@ -12,6 +12,10 @@ export default {
         stone: "#A89C8B",     // Stone
         sand: "#D8CFC2",      // Sand
         offwhite: "#F3F0E8",  // Off-white
+        // sazonal: Natal (verde pinho profundo e dourado envelhecido, na família da marca)
+        pine: "#1F2B24",
+        gold: "#C2A878",
+        "gold-ink": "#7A6440",
         // derivados para interface (mesma família, contraste AA)
         paper: "#FBFAF6",
         line: "#E3DDD2",

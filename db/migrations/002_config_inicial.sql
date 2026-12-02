@@ -29,7 +29,7 @@ on conflict (name) do nothing;
 -- Política promocional inicial (percentuais do briefing). Datas e produtos são editáveis.
 -- A promoção de Black Friday começa sem produtos selecionados: escolha-os antes de ativar.
 insert into promotions (name, kind, pct, starts_at, ends_at, min_items, all_products, requires_vip, campaign_id, active)
-select 'Pré-lançamento VIP', 'vip', 10, now(), '2026-11-26 00:00-03', 1, true, true,
+select 'Pré-lançamento VIP', 'vip', 10, least(now(), '2026-11-25 00:00-03'::timestamptz), '2026-11-26 00:00-03', 1, true, true,
        (select id from campaigns where name = 'DRAUM PRIVATE ACCESS'), true
 where not exists (select 1 from promotions where kind = 'vip');
 

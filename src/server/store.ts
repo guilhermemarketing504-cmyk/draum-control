@@ -98,6 +98,8 @@ export interface StoreCard {
   id: number; slug: string; name: string; category: string; categoryLabel: string; price: number; promoPrice: number | null; promoPct: number | null;
   image: string | null; colors: { name: string; hex: string | null }[]; sizes: string[];
   hasPronta: boolean; hasPre: boolean; prontaUnits: number; unique: boolean; source: string;
+  /** Lançamento: entrou no catálogo depois da primeira carga e há menos de 45 dias */
+  isNew: boolean;
 }
 
 /** Prévia (ambiente de aprovação): mostra também as peças próprias ainda ocultas. Nunca ligado em produção. */
@@ -110,11 +112,14 @@ export async function listStoreProducts(isVip = false, now = new Date()): Promis
   const promo = activePromo(await storePromotions(), isVip, now);
   const products = await q<any>(
     `select p.id, p.slug, p.name, p.category, p.sale_price, p.promo_price, p.image_url, p.source, p.created_at,
+            (p.created_at > now() - interval '45 days'
+             and p.created_at > (select min(created_at) + interval '1 day' from draum.products where source = p.source)) as is_new,
             (select json_build_object('id', im.id, 'url', im.url) from draum.product_images im where im.product_id = p.id order by im.position, im.id limit 1) as img
        from draum.products p
       where p.status = 'ativo' and ${VISIBLE} and p.slug is not null and p.sale_price > 0
         and ($1::boolean or p.source <> 'mft')
-      order by (p.source = 'proprio') desc, p.created_at desc`, [s.store.mft_enabled]);
+      -- lançamentos primeiro, como na vitrine da distribuidora: data de entrada e, no mesmo dia, o id mais novo da MFT
+      order by p.created_at::date desc, nullif(regexp_replace(coalesce(p.external_id, ''), '[^0-9]', '', 'g'), '')::bigint desc nulls last, p.id desc`, [s.store.mft_enabled]);
   if (!products.length) return [];
   const variants = await q<any>(`${VARIANT_SQL} and v.product_id = any($1)`, [products.map((p) => p.id)]);
   const byProduct = new Map<number, any[]>();
@@ -138,7 +143,7 @@ export async function listStoreProducts(isVip = false, now = new Date()): Promis
       sizes: [...new Set(vs.map((v) => v.size))].sort((a, b) => sizeRank(a) - sizeRank(b)),
       hasPronta: pronta.length > 0, hasPre: vs.some((v) => v.mode === "pre"), prontaUnits,
       unique: pronta.length > 0 && prontaUnits === 1 && !vs.some((v) => v.mode === "pre"),
-      source: p.source,
+      source: p.source, isNew: !!p.is_new,
     });
   }
   return cards;
