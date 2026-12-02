@@ -26,9 +26,12 @@ export default async function Loja({ searchParams }: { searchParams: Promise<{ t
   const filtered = tipo !== "todos" || !!sp.cat;
   const withImg = all.filter((p) => p.image);
   const launches = withImg.filter((p) => p.isNew);
-  const newest = (launches.length >= 4 ? launches : withImg).slice(0, 16);
-  const ready = withImg.filter((p) => p.hasPronta).slice(0, 16);
-  const gifts = withImg.filter((p) => (p.promoPrice ?? p.price) <= 150).slice(0, 16);
+  // looks completos (conjuntos, macaquinhos, macacões) puxam a vitrine; peças avulsas vêm depois, sempre do mais novo ao mais antigo
+  const LOOKS = ["conjuntos", "macaquinhos", "macacoes"];
+  const looksFirst = (xs: StoreCard[]) => [...xs.filter((p) => LOOKS.includes(p.category)), ...xs.filter((p) => !LOOKS.includes(p.category))];
+  const newest = looksFirst(launches.length >= 4 ? launches : withImg).slice(0, 16);
+  const ready = looksFirst(withImg.filter((p) => p.hasPronta)).slice(0, 16);
+  const gifts = looksFirst(withImg.filter((p) => (p.promoPrice ?? p.price) <= 150)).slice(0, 16);
   const byType = all.filter((p) => tipo === "todos" || (tipo === "novos" ? p.isNew : tipo === "pronta" ? p.hasPronta : p.hasPre && !p.hasPronta));
   const cats = [...new Set(all.map((p) => p.category))];
   const cat = sp.cat && cats.includes(sp.cat) ? sp.cat : null;
