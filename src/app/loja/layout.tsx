@@ -5,6 +5,7 @@ import { BagButton } from "./bag";
 import { vipFromCookie, storeClock, PREVIEW } from "./vip";
 import { PreviewBar } from "./preview-bar";
 import { storePromotions, activePromo } from "@/server/store";
+import { natal } from "./natal";
 
 export const metadata: Metadata = {
   title: { absolute: "DRAUM — The Art of Movement", template: "%s · DRAUM" },
@@ -21,32 +22,33 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   const active = activePromo(promos, isVip, now);
   const pub = promos.find((p) => !p.requiresVip);
   const dm = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Belem" });
-  const bar = isVip
-    ? active ? `DRAUM Private Access · ${active.pct}% OFF em tudo liberado` : "DRAUM Private Access · seu acesso está garantido"
-    : active ? `Black Friday DRAUM · ${active.pct}% OFF em tudo até ${dm(new Date(active.endsAt.getTime() - 60_000))}`
-    : pub && now < pub.startsAt ? `Black Friday DRAUM · ${dm(pub.startsAt)} a ${dm(new Date(pub.endsAt.getTime() - 60_000))}`
+  const xmas = natal(now);
+  const bar = active ? `${active.name} · ${active.pct}% OFF em tudo até ${dm(new Date(active.endsAt.getTime() - 60_000))}`
+    : xmas.beforeCutoff ? `Natal DRAUM · peça até ${xmas.cutoffLabel} e receba antes do Natal`
     : "Entrega gratuita em Belém toda terça-feira";
   return (
-    <div className={`min-h-screen bg-offwhite text-mineral flex flex-col ${isVip ? "theme-vip" : ""}`}>
-      <div className={`text-center text-[11px] tracking-[0.14em] uppercase font-mono py-2 px-4 ${isVip ? "bg-sand text-mineral" : "bg-mineral text-sand"}`}>
+    <div className="min-h-screen bg-offwhite text-mineral flex flex-col">
+      <div className="text-center text-[11px] tracking-[0.14em] uppercase font-mono py-2 px-4 bg-pine text-sand">
         {bar}
       </div>
       <header className="sticky top-0 z-30 bg-offwhite/95 backdrop-blur border-b border-line">
         <div className="max-w-[1240px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-6">
           <div className="flex-1 md:hidden" />
           <nav className="hidden md:flex items-center gap-7 text-[13px] flex-1">
-            <Link href="/loja?tipo=pronta" className="hover:text-espresso">Pronta-entrega</Link>
-            <Link href="/loja?tipo=encomenda" className="hover:text-espresso">Sob encomenda</Link>
+            <Link href="/loja?tipo=novos#colecao" className="hover:text-espresso">Lançamentos</Link>
+            <Link href="/loja?tipo=pronta#colecao" className="hover:text-espresso">Pronta-entrega</Link>
+            <Link href="/loja?tipo=encomenda#colecao" className="hover:text-espresso">Sob encomenda</Link>
           </nav>
           <Link href="/loja" aria-label="DRAUM — início" className="flex flex-col items-center gap-1.5">
             <Wordmark className="h-[17px]" />
-            {isVip ? <span className="font-mono text-[8.5px] tracking-[0.28em] uppercase text-stone">Private Access</span> : <Tagline className="h-[5px] text-espresso" />}
+            <Tagline className="h-[5px] text-espresso" />
           </Link>
           <div className="flex-1 flex justify-end"><BagButton /></div>
         </div>
         <nav className="md:hidden flex justify-center gap-6 text-[12.5px] pb-3 -mt-1">
-          <Link href="/loja?tipo=pronta">Pronta-entrega</Link>
-          <Link href="/loja?tipo=encomenda">Sob encomenda</Link>
+          <Link href="/loja?tipo=novos#colecao">Lançamentos</Link>
+          <Link href="/loja?tipo=pronta#colecao">Pronta-entrega</Link>
+          <Link href="/loja?tipo=encomenda#colecao">Sob encomenda</Link>
         </nav>
       </header>
       <main className="flex-1">{children}</main>
@@ -62,7 +64,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
           </div>
           <div className="space-y-2 text-[12.5px]">
             <div className="label !text-stone">Como comprar</div>
-            <p>Escolha suas peças, finalize o pedido e fale com a gente no WhatsApp para pagar com Pix ou cartão.</p>
+            <p>Escolha suas peças e pague com Pix ou cartão aqui mesmo, ou feche o pedido com a gente pelo WhatsApp.</p>
           </div>
         </div>
         <div className="border-t border-grafite py-5 text-center label !text-stone/70">DRAUM · The Art of Movement</div>

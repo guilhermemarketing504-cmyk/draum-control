@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { listStoreProducts, storePromotions, featuredCards, type StoreCard, type StorePromo } from "@/server/store";
-import { vipFromCookie, storeClock } from "./vip";
+import { storeClock } from "./vip";
+import { natal } from "./natal";
 import { Carousel } from "./carousel";
 import { Countdown } from "./countdown";
 import { LeadForm } from "./lead-form";
@@ -16,51 +17,63 @@ const dayMonth = (iso: string | null) => iso ? new Date(iso + "T12:00:00Z").toLo
 
 export default async function Loja({ searchParams }: { searchParams: Promise<{ tipo?: string; cat?: string }> }) {
   const sp = await searchParams;
-  const tipo = sp.tipo === "pronta" || sp.tipo === "encomenda" ? sp.tipo : "todos";
-  const isVip = await vipFromCookie();
+  const tipo = ["pronta", "encomenda", "novos"].includes(sp.tipo ?? "") ? sp.tipo! : "todos";
   const now = await storeClock();
-  const [all, s, promos] = await Promise.all([listStoreProducts(isVip, now), getSettings(), storePromotions()]);
+  const [all, s, promos] = await Promise.all([listStoreProducts(false, now), getSettings(), storePromotions()]);
   const delivery = dayMonth(storeDeliveryDate(now, s));
-  const hero = heroCopy(promos, isVip, now);
-  const featured = !cat0(sp) && tipo === "todos" ? featuredCards(all, s.store.featured) : [];
-  const byType = all.filter((p) => tipo === "todos" || (tipo === "pronta" ? p.hasPronta : p.hasPre && !p.hasPronta));
-  const cats = [...new Set(byType.map((p) => p.category))];
+  const promoHero = heroCopy(promos, false, now);
+  const xmas = natal(now);
+  const filtered = tipo !== "todos" || !!sp.cat;
+  const withImg = all.filter((p) => p.image);
+  const launches = withImg.filter((p) => p.isNew);
+  const newest = (launches.length >= 4 ? launches : withImg).slice(0, 16);
+  const ready = withImg.filter((p) => p.hasPronta).slice(0, 16);
+  const gifts = withImg.filter((p) => (p.promoPrice ?? p.price) <= 150).slice(0, 16);
+  const byType = all.filter((p) => tipo === "todos" || (tipo === "novos" ? p.isNew : tipo === "pronta" ? p.hasPronta : p.hasPre && !p.hasPronta));
+  const cats = [...new Set(all.map((p) => p.category))];
   const cat = sp.cat && cats.includes(sp.cat) ? sp.cat : null;
   const list = cat ? byType.filter((p) => p.category === cat) : byType;
-  const pronta = list.filter((p) => p.hasPronta);
-  const encomenda = list.filter((p) => !p.hasPronta);
-  const href = (t: string, c?: string | null) => `/loja?${new URLSearchParams({ ...(t !== "todos" ? { tipo: t } : {}), ...(c ? { cat: c } : {}) })}`;
+  const href = (t: string, c?: string | null) => `/loja?${new URLSearchParams({ ...(t !== "todos" ? { tipo: t } : {}), ...(c ? { cat: c } : {}) })}#colecao`;
+  const catCover = (c: string) => withImg.find((p) => p.category === c)?.image ?? null;
 
   return (
     <div>
-      <Hero hero={hero} delivery={delivery} whatsapp={s.store.whatsapp} now={now.toISOString()} />
+      {promoHero.kind === "bf"
+        ? <Hero hero={promoHero} delivery={delivery} whatsapp={s.store.whatsapp} now={now.toISOString()} />
+        : <NatalHero xmas={xmas} pics={newest.slice(0, 2)} now={now.toISOString()} delivery={delivery} />}
 
-      {featured.length >= 3 && (
-        <section className="pt-10 sm:pt-14">
-          <div className="max-w-[1240px] mx-auto px-5 sm:px-8 flex items-end justify-between gap-4 mb-5">
-            <div>
-              <div className="label mb-2">Seleção DRAUM</div>
-              <h2 className="font-display text-[26px] sm:text-[34px] leading-none">Os mais desejados</h2>
+      {!filtered && (
+        <>
+          <section className="max-w-[1240px] mx-auto px-5 sm:px-8 pt-10">
+            <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {cats.map((c) => (
+                <Link key={c} href={href("todos", c)} className="group shrink-0 w-[112px] sm:w-[132px]">
+                  <div className="aspect-square bg-sand/50 overflow-hidden rounded-full">
+                    {catCover(c) && <img src={catCover(c)!} alt="" loading="lazy" className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-105" />}
+                  </div>
+                  <div className="text-center text-[12.5px] mt-2 group-hover:underline underline-offset-4">{CATEGORIES[c]?.label ?? c}</div>
+                </Link>
+              ))}
             </div>
-            {featured.some((p) => p.promoPct) && (
-              <span className="bf-giant text-[18px] sm:text-[22px] bg-mineral text-offwhite px-3 py-1.5 whitespace-nowrap">Até -{Math.max(...featured.map((p) => p.promoPct ?? 0))}%</span>
-            )}
-          </div>
-          <Carousel>
-            {featured.map((p) => (
-              <div key={p.id} data-slide className="snap-start shrink-0 w-[68vw] sm:w-[300px] lg:w-[320px]">
-                <Card p={p} delivery={delivery} big />
-              </div>
-            ))}
-          </Carousel>
-        </section>
+          </section>
+
+          {newest.length >= 3 && (
+            <Rail id="lancamentos" eyebrow="Acabou de chegar" title="Lançamentos" more={href("novos")} items={newest} delivery={delivery} />
+          )}
+          {ready.length >= 3 && (
+            <Rail eyebrow={xmas.beforeCutoff ? "Garantido antes do Natal" : "Chega mais rápido"} title="Pronta-entrega" more={href("pronta")} items={ready} delivery={delivery} />
+          )}
+          {gifts.length >= 3 && (
+            <Rail eyebrow="Para presentear" title="Presentes até R$ 150" items={gifts} delivery={delivery} />
+          )}
+        </>
       )}
 
-      <div className="sticky top-[93px] md:top-16 z-20 bg-offwhite/95 backdrop-blur border-y border-line">
+      <div id="colecao" className="scroll-mt-28 mt-14 sticky top-[93px] md:top-16 z-20 bg-offwhite/95 backdrop-blur border-y border-line">
         <div className="max-w-[1240px] mx-auto px-5 sm:px-8 py-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex gap-1">
-            {[["todos", "Tudo"], ["pronta", "Pronta-entrega"], ["encomenda", "Sob encomenda"]].map(([k, l]) => (
-              <Link key={k} href={href(k)} className={`h-8 px-3.5 inline-flex items-center rounded-sm text-[12.5px] border ${tipo === k ? "bg-mineral text-offwhite border-mineral" : "border-line hover:border-stone"}`}>{l}</Link>
+          <div className="flex gap-1 overflow-x-auto -mx-1 px-1 [scrollbar-width:none]">
+            {[["todos", "Tudo"], ["novos", "Lançamentos"], ["pronta", "Pronta-entrega"], ["encomenda", "Sob encomenda"]].map(([k, l]) => (
+              <Link key={k} href={href(k, cat)} className={`shrink-0 h-8 px-3.5 inline-flex items-center rounded-sm text-[12.5px] border ${tipo === k ? "bg-mineral text-offwhite border-mineral" : "border-line hover:border-stone"}`}>{l}</Link>
             ))}
           </div>
           {cats.length > 1 && (
@@ -75,33 +88,98 @@ export default async function Loja({ searchParams }: { searchParams: Promise<{ t
       </div>
 
       <div className="max-w-[1240px] mx-auto px-5 sm:px-8">
-        {!list.length && (
+        {!list.length ? (
           <div className="py-24 text-center text-espresso">
             <p className="font-display text-[22px]">Novidades chegando.</p>
             <p className="mt-2 text-[13px] text-muted">Nenhuma peça disponível nesta seleção agora.</p>
           </div>
-        )}
-        {pronta.length > 0 && (
-          <Shelf title="Pronta-entrega" note="Já está com a gente." items={pronta} delivery={delivery} />
-        )}
-        {encomenda.length > 0 && (
-          <Shelf title="Sob encomenda" note={`Peça agora, receba na terça ${delivery}.`} items={encomenda} delivery={delivery} />
+        ) : (
+          <Shelf
+            title={tipo === "novos" ? "Lançamentos" : tipo === "pronta" ? "Pronta-entrega" : tipo === "encomenda" ? "Sob encomenda" : cat ? (CATEGORIES[cat]?.label ?? cat) : "Toda a coleção"}
+            note={tipo === "encomenda" ? `Peça agora e receba na terça ${delivery}, com entrega grátis em Belém.` : "Das novidades para as clássicas. Entrega grátis em Belém toda terça."}
+            items={list} delivery={delivery} />
         )}
       </div>
 
-      {!isVip && (
-        <section className="max-w-[1240px] mx-auto px-5 sm:px-8 mt-20">
-          <div className="border border-line bg-paper p-6 sm:p-10 grid lg:grid-cols-[1fr_1.4fr] gap-8 items-center">
-            <div>
-              <div className="label mb-3">Lista DRAUM</div>
-              <h2 className="font-display text-[24px] sm:text-[28px] leading-tight">Seja a primeira a saber.</h2>
-              <p className="text-[13px] text-espresso mt-2">Lançamentos, reposições e ofertas antes de todo mundo, no seu WhatsApp.</p>
-            </div>
-            <LeadForm mode="news" />
+      <section className="max-w-[1240px] mx-auto px-5 sm:px-8 mt-20">
+        <div className="border border-line bg-paper p-6 sm:p-10 grid lg:grid-cols-[1fr_1.4fr] gap-8 items-center">
+          <div>
+            <div className="label mb-3">Lista DRAUM</div>
+            <h2 className="font-display text-[24px] sm:text-[28px] leading-tight">Seja a primeira a saber.</h2>
+            <p className="text-[13px] text-espresso mt-2">Lançamentos, reposições e ofertas antes de todo mundo, no seu WhatsApp.</p>
           </div>
-        </section>
-      )}
+          <LeadForm mode="news" />
+        </div>
+      </section>
     </div>
+  );
+}
+
+function Rail({ id, eyebrow, title, more, items, delivery }: { id?: string; eyebrow: string; title: string; more?: string; items: StoreCard[]; delivery: string }) {
+  return (
+    <section id={id} className="pt-12 sm:pt-16 scroll-mt-28">
+      <div className="max-w-[1240px] mx-auto px-5 sm:px-8 flex items-end justify-between gap-4 mb-5">
+        <div>
+          <div className="label mb-2 !text-gold-ink">{eyebrow}</div>
+          <h2 className="font-display text-[26px] sm:text-[34px] leading-none">{title}</h2>
+        </div>
+        {more && <Link href={more} className="text-[12.5px] underline underline-offset-4 decoration-stone whitespace-nowrap">Ver todos</Link>}
+      </div>
+      <Carousel>
+        {items.map((p) => (
+          <div key={p.id} data-slide className="snap-start shrink-0 w-[62vw] sm:w-[260px] lg:w-[280px]">
+            <Card p={p} delivery={delivery} />
+          </div>
+        ))}
+      </Carousel>
+    </section>
+  );
+}
+
+function NatalHero({ xmas, pics, now, delivery }: { xmas: ReturnType<typeof natal>; pics: StoreCard[]; now: string; delivery: string }) {
+  return (
+    <section className="bg-pine text-offwhite overflow-hidden">
+      <div className="max-w-[1240px] mx-auto px-5 sm:px-8 py-10 sm:py-14 grid gap-10 lg:grid-cols-[1.15fr_1fr] items-center">
+        <div>
+          <div className="flex items-center gap-3 mb-6">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-gold" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M12 2v20M2 12h20M5 5l14 14M19 5 5 19" /></svg>
+            <span className="font-mono text-[10.5px] tracking-[0.2em] uppercase text-gold">{xmas.season ? "Natal DRAUM" : "Coleção DRAUM"}</span>
+          </div>
+          <h1 className="bf-giant text-[15vw] sm:text-[88px] lg:text-[104px]">
+            <span className="block">{xmas.season ? "Natal em" : "Feito pro"}</span>
+            <span className="block text-gold">movimento</span>
+          </h1>
+          <p className="mt-6 text-[16px] sm:text-[18px] leading-snug max-w-[520px] text-offwhite/90">
+            {xmas.beforeCutoff
+              ? `Presentes que acompanham cada treino. Peça até ${xmas.cutoffLabel}, e a gente entrega em Belém na terça, ${xmas.deliveryDay}, antes do Natal.`
+              : "Activewear premium de Belém, do treino ao fim de semana. Lançamentos toda semana."}
+          </p>
+          {xmas.beforeCutoff && (
+            <div className="mt-8"><Countdown to={xmas.cutoff.toISOString()} label="Últimos pedidos para chegar antes do Natal" serverNow={now} /></div>
+          )}
+          <div className="mt-8 flex flex-wrap gap-3">
+            <a href="#lancamentos" className="h-12 px-6 inline-flex items-center bg-offwhite text-mineral text-[13px] tracking-wide">Ver lançamentos</a>
+            <Link href="/loja?tipo=pronta#colecao" className="h-12 px-6 inline-flex items-center border border-offwhite/40 text-[13px] tracking-wide hover:border-offwhite">Pronta-entrega</Link>
+          </div>
+          <p className="mt-5 text-[12px] text-offwhite/60">Entrega grátis em Belém toda terça · Pix ou cartão no site</p>
+        </div>
+        {pics.length === 2 && (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            {pics.map((p, i) => (
+              <Link key={p.id} href={`/loja/${p.slug}`} className={`group block ${i === 1 ? "mt-10 sm:mt-16" : ""}`}>
+                <div className="relative aspect-[3/4] overflow-hidden bg-grafite">
+                  <img src={p.image!} alt={p.name} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+                  <span className="absolute left-2 top-2 bg-gold text-mineral font-mono text-[9.5px] tracking-[0.12em] uppercase px-2 py-1">Novo</span>
+                </div>
+                <div className="pt-2 flex items-baseline justify-between gap-2 text-[12.5px]">
+                  <span className="truncate">{p.name}</span><span className="num text-offwhite/80">{brl(p.promoPrice ?? p.price)}</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -137,6 +215,7 @@ function Card({ p, delivery, big = false }: { p: StoreCard; delivery: string; bi
           </div>
         )}
         <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
+          {p.isNew && <span className="bg-pine text-gold font-mono text-[9.5px] tracking-[0.12em] uppercase px-2 py-1">Novo</span>}
           {p.unique && <span className="bg-mineral text-offwhite font-mono text-[9.5px] tracking-[0.12em] uppercase px-2 py-1">Peça única</span>}
           {p.hasPronta && !p.unique && <span className="bg-offwhite/95 text-mineral font-mono text-[9.5px] tracking-[0.12em] uppercase px-2 py-1">Pronta-entrega</span>}
           {!p.hasPronta && <span className="bg-offwhite/95 text-espresso font-mono text-[9.5px] tracking-[0.12em] uppercase px-2 py-1">Sob encomenda</span>}
@@ -175,29 +254,16 @@ const fmtWhen = (d: Date) => `${fmtDay(d)} às ${fmtHour(d)}`;
 
 interface HeroCopy { kind: "bf" | "vip" | "normal"; eyebrow: string; giant?: [string, string]; title?: string; text: string; pitch?: string; countdown?: { to: string; label: string } }
 
-/** Abertura da loja: lançamento + Black Friday, conforme a fase da campanha e quem está vendo (grupo VIP ou público) */
-function heroCopy(promos: StorePromo[], isVip: boolean, now: Date): HeroCopy {
-  const vip = promos.find((p) => p.requiresVip);
+/** Abertura em período de promoção da loja (ex.: Black Friday). Fora disso, a abertura é a de Natal/coleção. */
+function heroCopy(promos: StorePromo[], _isVip: boolean, now: Date): HeroCopy {
   const pub = promos.find((p) => !p.requiresVip);
-  if (isVip && vip && now <= vip.endsAt) {
-    if (now < vip.startsAt)
-      return { kind: "vip", eyebrow: "DRAUM Private Access", giant: ["Acesso", "garantido"],
-        text: `Os seus ${vip.pct}% OFF liberam em ${fmtWhen(vip.startsAt)}, antes de todo mundo. Volte por este mesmo celular.`,
-        countdown: { to: vip.startsAt.toISOString(), label: `Seus ${vip.pct}% OFF liberam em` } };
-    return { kind: "vip", eyebrow: `DRAUM Private Access · até ${lastDay(vip)}`, giant: ["Acesso", "antecipado"],
-      text: `${vip.pct}% OFF em tudo até ${lastDay(vip)}. ${pub ? "O dobro de quem está fora do grupo." : "Exclusivo do grupo."}` };
-  }
-  if (pub && now <= pub.endsAt) {
+  if (pub && now <= pub.endsAt && now >= new Date(pub.startsAt.getTime() - 3 * 86400_000)) {
     const live = now >= pub.startsAt;
-    const pitch = vip && now <= vip.endsAt ? `No DRAUM Private Access é ${vip.pct}% OFF${now < vip.startsAt ? `, a partir de ${fmtWhen(vip.startsAt)}` : ""}.` : undefined;
-    const countdown = vip && now < vip.startsAt ? { to: vip.startsAt.toISOString(), label: "Ofertas do grupo começam em" }
-      : !live ? { to: pub.startsAt.toISOString(), label: "Black Friday para todos começa em" } : undefined;
-    return { kind: "bf", eyebrow: live ? `Black Friday DRAUM · até ${lastDay(pub)}` : "Lançamento · Black Friday DRAUM", giant: ["Black", "Friday"],
-      text: live ? `${pub.pct}% OFF em todas as peças até ${lastDay(pub)}.`
-        : `A DRAUM chegou. ${pub.pct}% OFF em tudo, de ${fmtDay(pub.startsAt)} a ${lastDay(pub)}.`,
-      pitch, countdown };
+    return { kind: "bf", eyebrow: live ? `${pub.name} · até ${lastDay(pub)}` : pub.name, giant: ["Black", "Friday"],
+      text: live ? `${pub.pct}% OFF em todas as peças até ${lastDay(pub)}.` : `${pub.pct}% OFF em tudo, de ${fmtDay(pub.startsAt)} a ${lastDay(pub)}.`,
+      countdown: live ? undefined : { to: pub.startsAt.toISOString(), label: "Começa em" } };
   }
-  return { kind: "normal", eyebrow: "Coleção · Belém", title: "Movimento com presença, do treino ao fim de semana.", text: "Peças a pronta-entrega e uma seleção sob encomenda." };
+  return { kind: "normal", eyebrow: "", text: "" };
 }
 
 function Hero({ hero, delivery, whatsapp, now }: { hero: HeroCopy; delivery: string; whatsapp: string; now: string }) {
@@ -212,7 +278,6 @@ function Hero({ hero, delivery, whatsapp, now }: { hero: HeroCopy; delivery: str
       </section>
     );
   }
-  const join = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent("Quero entrar no DRAUM PRIVATE ACCESS")}` : null;
   return (
     <section className="bf-band overflow-hidden">
       <div className="max-w-[1240px] mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-10 sm:pb-14">
@@ -229,12 +294,6 @@ function Hero({ hero, delivery, whatsapp, now }: { hero: HeroCopy; delivery: str
             <p className="text-[17px] sm:text-[19px] leading-snug max-w-[560px]">{hero.text}</p>
             <p className="text-[12.5px] opacity-60 max-w-[520px]">{deliveryLine}</p>
           </div>
-          {hero.kind === "bf" && hero.pitch && (
-            <div className="border border-current/30 p-5 flex flex-col sm:flex-row sm:items-center gap-4 justify-between" style={{ borderColor: "rgba(243,240,232,.25)" }}>
-              <p className="text-[13.5px] leading-snug"><span className="font-mono text-[10px] tracking-[0.16em] uppercase opacity-60 block mb-1">Quer mais?</span>{hero.pitch}</p>
-              {join && <a href={join} className="shrink-0 h-11 px-5 inline-flex items-center justify-center text-[12.5px] tracking-wide" style={{ background: "#F3F0E8", color: "#111210" }}>Quero entrar no grupo</a>}
-            </div>
-          )}
         </div>
       </div>
     </section>
